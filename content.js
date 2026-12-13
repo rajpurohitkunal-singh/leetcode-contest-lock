@@ -1,11 +1,11 @@
 (() => {
   if (document.getElementById("lc-contest-lock-overlay")) return;
 
+  const NAV_GRACE_KEY = "lcContestNavGraceUntil";
   let contestEndTime = 0;
   let timerInterval = null;
   let focusViolations = 0;
 
-  // Build fullscreen & focus-loss overlay
   const overlay = document.createElement("div");
   overlay.id = "lc-contest-lock-overlay";
   Object.assign(overlay.style, {
@@ -63,6 +63,21 @@
     return Boolean(document.fullscreenElement || document.webkitFullscreenElement);
   }
 
+  function setNavGrace(ms = 4000) {
+    try {
+      sessionStorage.setItem(NAV_GRACE_KEY, String(Date.now() + ms));
+    } catch (_) {}
+  }
+
+  function isInNavGrace() {
+    try {
+      const until = Number(sessionStorage.getItem(NAV_GRACE_KEY) || 0);
+      return Date.now() < until;
+    } catch (_) {
+      return false;
+    }
+  }
+
   async function requestContestFullscreen() {
     if (isInFullscreen()) return;
     const target = document.documentElement;
@@ -72,9 +87,7 @@
       } else if (target.webkitRequestFullscreen) {
         await target.webkitRequestFullscreen();
       }
-    } catch (_) {
-      // Browser requires a direct user click gesture if not triggered by click/key
-    }
+    } catch (_) {}
   }
 
   function formatRemaining(ms) {
@@ -100,7 +113,8 @@
     const windowHidden = document.hidden || !document.hasFocus();
     const fsActive = isInFullscreen();
 
-    if (fsActive && !windowHidden) {
+    // Hide overlay if in fullscreen OR during a 4-second internal /contest/ navigation transition
+    if ((fsActive && !windowHidden) || (isInNavGrace() && !windowHidden)) {
       overlay.style.display = "none";
       return;
     }
@@ -116,42 +130,46 @@
     overlay.style.display = "flex";
   }
 
-  // Smoothly navigate between /contest/ pages (e.g., Weekly <-> Biweekly <-> Lobby)
-  // using SPA history pushState so the browser NEVER drops fullscreen on link clicks
+  // Let LeetCode handle all clicks natively on the 1st click,
+  // mark internal /contest/ navigation for a 4s grace window, and re-enter fullscreen seamlessly
   document.addEventListener(
     "click",
     (e) => {
       if (!isLockActive()) return;
 
-      // Always keep fullscreen active on any user click inside the contest
-      if (!isInFullscreen()) {
-        requestContestFullscreen();
-      }
-
       const anchor = e.target.closest("a[href]");
-      if (!anchor) return;
-
-      let targetUrl;
-      try {
-        targetUrl = new URL(anchor.href, window.location.origin);
-      } catch (_) {
-        return;
+      if (anchor) {
+        try {
+          const targetUrl = new URL(anchor.href, window.location.origin);
+          if (
+            targetUrl.origin === window.location.origin &&
+            targetUrl.pathname.startsWith("/contest")
+          ) {
+            setNavGrace(4000);
+          }
+        } catch (_) {}
       }
 
-      // Allow smooth client-side navigation between /contest/* routes without dropping fullscreen
-      if (
-        targetUrl.origin === window.location.origin &&
-        targetUrl.pathname.startsWith("/contest") &&
-        targetUrl.pathname !== window.location.pathname
-      ) {
-        e.preventDefault();
-        e.stopPropagation();
-        window.history.pushState({}, "", targetUrl.pathname + targetUrl.search + targetUrl.hash);
-        window.dispatchEvent(new PopStateEvent("popstate"));
+      if (!isInFullscreen()) {
+        requestContestFullscreen().then(() => syncOverlayState());
       }
     },
     true
   );
+
+  // Also grant grace on browser Back/Forward navigation within /contest/
+  window.addEventListener("popstate", () => {
+    if (isLockActive() && window.location.pathname.startsWith("/contest")) {
+      setNavGrace(4000);
+      syncOverlayState();
+    }
+  });
+
+  window.addEventListener("beforeunload", () => {
+    if (isLockActive()) {
+      setNavGrace(4000);
+    }
+  });
 
   enterFsBtn.addEventListener("click", async () => {
     await requestContestFullscreen();
@@ -167,7 +185,7 @@
   document.addEventListener("webkitfullscreenchange", () => syncOverlayState("fullscreen"));
 
   window.addEventListener("blur", () => {
-    if (!isLockActive()) return;
+    if (!isLockActive() || isInNavGrace()) return;
     focusViolations += 1;
     violationEl.textContent = `Focus breaks recorded: ${focusViolations}`;
     syncOverlayState("blur");
@@ -189,6 +207,7 @@
           syncOverlayState();
         } else {
           timerEl.textContent = formatRemaining(contestEndTime - Date.now());
+          syncOverlayState();
         }
       }, 500);
     } else {
