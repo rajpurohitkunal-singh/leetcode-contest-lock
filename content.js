@@ -4,6 +4,12 @@
   let contestEndTime = 0;
   let timerInterval = null;
   let focusViolations = 0;
+  let hasEnteredFullscreenOnce = false;
+  let visitedContestLobby = isLobbyPath(window.location.pathname);
+
+  function isLobbyPath(pathname) {
+    return pathname === "/contest" || pathname === "/contest/";
+  }
 
   const overlay = document.createElement("div");
   overlay.id = "lc-contest-lock-overlay";
@@ -20,7 +26,8 @@
     justifyContent: "center",
     fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
     textAlign: "center",
-    padding: "24px"
+    padding: "24px",
+    cursor: "pointer"
   });
 
   overlay.innerHTML = `
@@ -29,10 +36,10 @@
         Contest Lock Active
       </div>
       <h2 id="lc-lock-heading" style="margin: 0 0 8px; font-size: 20px; font-weight: 700; color: #ffffff;">
-        Not in Fullscreen
+        Contest Lock Ready
       </h2>
       <p id="lc-lock-subtext" style="margin: 0 0 18px; font-size: 13px; line-height: 1.5; color: #94a3b8;">
-        You exited fullscreen mode. Click below to re-enter fullscreen (or use browser fullscreen <b>Ctrl+Cmd+F</b> / <b>F11</b> so page reloads stay fullscreen).
+        Click anywhere or press the button below to enter contest fullscreen.
       </p>
       <div id="lc-lock-timer" style="font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 32px; font-weight: 700; color: #fb923c; margin-bottom: 18px;">
         01:30:00
@@ -58,7 +65,6 @@
     return contestEndTime > Date.now();
   }
 
-  // True for both Element Fullscreen (requestFullscreen) AND Chrome Window Fullscreen (F11 / Ctrl+Cmd+F)
   function isInFullscreen() {
     const elementFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
     const windowFs =
@@ -87,8 +93,13 @@
   }
 
   function syncOverlayState(reason) {
+    if (isLobbyPath(window.location.pathname)) {
+      visitedContestLobby = true;
+    }
+
     if (!isLockActive()) {
       overlay.style.display = "none";
+      hasEnteredFullscreenOnce = false;
       clearInterval(timerInterval);
       if ((document.fullscreenElement || document.webkitFullscreenElement) && document.exitFullscreen) {
         document.exitFullscreen().catch(() => {});
@@ -102,6 +113,7 @@
     const fsActive = isInFullscreen();
 
     if (fsActive && !windowHidden) {
+      hasEnteredFullscreenOnce = true;
       overlay.style.display = "none";
       return;
     }
@@ -109,14 +121,40 @@
     if (reason === "blur" || windowHidden) {
       headingEl.textContent = "Window Focus Lost";
       subtextEl.textContent = "Switching windows or tabs is restricted during a locked contest.";
+    } else if (!hasEnteredFullscreenOnce) {
+      headingEl.textContent = "Contest Lock Ready";
+      subtextEl.textContent = "Click anywhere or press the button below to enter contest fullscreen.";
     } else {
       headingEl.textContent = "Not in Fullscreen";
       subtextEl.innerHTML =
-        "You exited fullscreen mode. Click below to re-enter fullscreen (tip: use <b>Ctrl+Cmd+F</b> on Mac or <b>F11</b> on Windows so switching contests never exits fullscreen).";
+        "You exited fullscreen mode. Click anywhere to resume fullscreen (tip: <b>Ctrl+Cmd+F</b> on Mac or <b>F11</b> on Windows keeps fullscreen across reloads).";
     }
 
     overlay.style.display = "flex";
   }
+
+  // Intercept LeetCode's top-left back arrow (/contest/weekly-contest-xxx -> /contest/)
+  // and use history.back() so Next.js routes client-side without dropping fullscreen
+  document.addEventListener(
+    "click",
+    (e) => {
+      if (!isLockActive()) return;
+
+      const anchor = e.target.closest("a[href]");
+      if (anchor && visitedContestLobby && !isLobbyPath(window.location.pathname)) {
+        try {
+          const targetUrl = new URL(anchor.href, window.location.origin);
+          if (targetUrl.origin === window.location.origin && isLobbyPath(targetUrl.pathname)) {
+            e.preventDefault();
+            e.stopPropagation();
+            window.history.back();
+            return;
+          }
+        } catch (_) {}
+      }
+    },
+    true
+  );
 
   enterFsBtn.addEventListener("click", async () => {
     await requestContestFullscreen();
@@ -128,10 +166,10 @@
     syncOverlayState();
   });
 
-  // React immediately with zero delay on fullscreen exit or window resize
   document.addEventListener("fullscreenchange", () => syncOverlayState("fullscreen"));
   document.addEventListener("webkitfullscreenchange", () => syncOverlayState("fullscreen"));
   window.addEventListener("resize", () => syncOverlayState("resize"));
+  window.addEventListener("popstate", () => syncOverlayState("popstate"));
 
   window.addEventListener("blur", () => {
     if (!isLockActive()) return;
