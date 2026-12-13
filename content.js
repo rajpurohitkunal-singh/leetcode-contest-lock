@@ -99,14 +99,10 @@
   }
 
   function isRealWindowBlur() {
-    if (document.hidden) return true;
-    if (isPopupOpen()) return false;
-    // In fullscreen, the browser occupies the entire display Space; clicking Chrome's
-    // own toolbar/extension icon keeps document.hidden === false, whereas Cmd+Tab or
-    // switching Spaces sets document.hidden === true.
-    if (isInFullscreen()) return false;
-    return !document.hasFocus();
-  }
+  if (document.hidden) return true;
+  if (isPopupOpen()) return false;
+  return !document.hasFocus();
+}
 
   function syncOverlayState(reason) {
     if (isLobbyPath(window.location.pathname)) {
