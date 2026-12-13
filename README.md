@@ -60,6 +60,20 @@ This extension is built on **Chromium Manifest V3** and works on desktop Chromiu
 
 ---
 
+## 🎯 Target Audience & Philosophy
+
+**LeetCode Contest Lock** is built for **competitive programmers and learners who genuinely want to improve**—not as an unbreakable anti-cheat cage.
+
+* **Who this is for:** Students and developers preparing for LeetCode Weekly/Biweekly contests, OAs, and technical interviews who want to simulate real exam pressure and break muscle-memory distractions (like hitting `Cmd + T` when stuck or drifting onto AI chatbots).
+* **Self-discipline over DRM:** Anyone determined to cheat can always pick up a phone or find a workaround. Instead of fighting the browser, this extension uses **intentional friction**—a 90-minute tab jail, fullscreen focus tracking, a 15-second emergency cooldown, and a typed `I forfeit this contest` confirmation—to help committed coders train honestly, paired with an offline **Syntax Vault** (`Cmd/Ctrl + D`) so you never need to leave the tab just to check C++ STL or Java syntax.
+
+## ⚠️ Scope & Known Limitations
+
+* **External Desktop Apps & Built-in Chrome Side Panel:** Because Chrome isolates native browser UI and OS-level applications from extensions for security, this extension does **not** block standalone desktop apps (such as a separate Gemini or ChatGPT desktop app) or prevent Chrome's built-in **Gemini in Chrome** side panel from sliding open.
+* **Focus-Loss Accountability:** While external apps or native browser panels cannot be blocked at the network level, clicking into them immediately shifts focus away from the contest window, triggering the **Window Focus Lost** overlay and incrementing your focus-break counter
+
+---
+
 ## Installation (Developer Mode)
 1. Download the latest `.zip` from the [**Releases**](https://github.com/rajpurohitkunal-singh/leetcode-contest-lock/releases) tab and extract it—or clone the repository:
    ```bash
