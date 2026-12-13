@@ -10,6 +10,26 @@ async function isLockActive() {
   }
 }
 
+async function ensureScriptsInjected() {
+  try {
+    const lcTabs = await chrome.tabs.query({ url: "https://leetcode.com/*" });
+    for (const tab of lcTabs) {
+      if (!tab.id) continue;
+      await chrome.scripting.executeScript({
+        target: { tabId: tab.id },
+        files: ["ds-docs.js"]
+      }).catch(() => {});
+
+      if (tab.url && tab.url.startsWith("https://leetcode.com/contest")) {
+        await chrome.scripting.executeScript({
+          target: { tabId: tab.id },
+          files: ["content.js"]
+        }).catch(() => {});
+      }
+    }
+  } catch (_) {}
+}
+
 async function syncLockState() {
   const active = await isLockActive();
 
@@ -24,6 +44,7 @@ async function syncLockState() {
     if (active) {
       const { contestEndTime } = await chrome.storage.local.get("contestEndTime");
       await chrome.alarms.create("contestUnlockAlarm", { when: Number(contestEndTime) });
+      await ensureScriptsInjected();
     } else {
       await chrome.alarms.clear("contestUnlockAlarm");
     }
@@ -74,6 +95,9 @@ chrome.storage.onChanged.addListener((changes, area) => {
   }
 });
 
-chrome.runtime.onInstalled.addListener(syncLockState);
+chrome.runtime.onInstalled.addListener(() => {
+  ensureScriptsInjected();
+  syncLockState();
+});
 chrome.runtime.onStartup.addListener(syncLockState);
 syncLockState();

@@ -133,15 +133,18 @@
     overlay.style.display = "flex";
   }
 
-  // Intercept LeetCode's top-left back arrow (/contest/weekly-contest-xxx -> /contest/)
-  // and use history.back() so Next.js routes client-side without dropping fullscreen
+  // Intercept LeetCode's top-left back arrow (whether <a> or <button>) inside a contest page
+  // so it routes via history.back() instead of triggering a full reload that drops fullscreen
   document.addEventListener(
     "click",
     (e) => {
-      if (!isLockActive()) return;
+      if (!isLockActive() || !visitedContestLobby || isLobbyPath(window.location.pathname)) return;
+
+      const clickable = e.target.closest("a, button, [role='button']");
+      if (!clickable) return;
 
       const anchor = e.target.closest("a[href]");
-      if (anchor && visitedContestLobby && !isLobbyPath(window.location.pathname)) {
+      if (anchor) {
         try {
           const targetUrl = new URL(anchor.href, window.location.origin);
           if (targetUrl.origin === window.location.origin && isLobbyPath(targetUrl.pathname)) {
@@ -151,6 +154,15 @@
             return;
           }
         } catch (_) {}
+      }
+
+      // Catch LeetCode's icon-only "<" back button in the contest header (top-left of main content)
+      const rect = clickable.getBoundingClientRect();
+      const text = (clickable.textContent || "").trim();
+      if (text === "" && rect.top < 160 && rect.left < 360 && rect.width <= 48 && rect.height <= 48) {
+        e.preventDefault();
+        e.stopPropagation();
+        window.history.back();
       }
     },
     true
