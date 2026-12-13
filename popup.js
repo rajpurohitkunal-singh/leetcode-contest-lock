@@ -118,10 +118,31 @@ async function initPopup() {
   }
 }
 
+// Inside your Start 90-Min Lock click handler in popup.js:
 startBtn.addEventListener("click", async () => {
-  const endTime = Date.now() + CONTEST_DURATION_MS;
+  const endTime = Date.now() + 90 * 60 * 1000;
   await chrome.storage.local.set({ contestEndTime: endTime });
-  startCountdown(endTime);
+
+  const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  const isContestUrl = activeTab?.url?.startsWith("https://leetcode.com/contest");
+
+  if (!isContestUrl) {
+    // Check if a LeetCode contest tab is already open in this window
+    const contestTabs = await chrome.tabs.query({
+      currentWindow: true,
+      url: "https://leetcode.com/contest/*"
+    });
+
+    if (contestTabs.length > 0) {
+      await chrome.tabs.update(contestTabs[0].id, { active: true });
+    } else if (activeTab?.id) {
+      await chrome.tabs.update(activeTab.id, { url: "https://leetcode.com/contest/" });
+    } else {
+      await chrome.tabs.create({ url: "https://leetcode.com/contest/" });
+    }
+  }
+
+  window.close();
 });
 
 initPopup();
