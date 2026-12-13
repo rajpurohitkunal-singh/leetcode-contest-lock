@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>LeetCode Contest Lock</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      width: 300px;
+      margin: 0;
+      padding: 18px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: #0f172a;
+      color: #f8fafc;
+      text-align: center;
+    }
+    .badge {
+      display: inline-block;
+      padding: 4px 10px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      border-radius: 999px;
+      background-color: #1e293b;
+      color: #94a3b8;
+      margin-bottom: 10px;
+    }
+    .badge.active {
+      background-color: #450a0a;
+      color: #fca5a5;
+    }
+    .timer {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 32px;
+      font-weight: 700;
+      margin: 6px 0 16px;
+      letter-spacing: 0.04em;
+    }
+    .primary-btn {
+      width: 100%;
+      padding: 10px 14px;
+      font-size: 14px;
+      font-weight: 600;
+      color: #ffffff;
+      background-color: #ea580c;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .primary-btn:hover {
+      background-color: #c2410c;
+    }
+    .primary-btn:disabled {
+      background-color: #334155;
+      color: #94a3b8;
+      cursor: not-allowed;
+    }
+    .emergency-link {
+      display: none;
+      margin-top: 14px;
+      background: none;
+      border: none;
+      color: #64748b;
+      font-size: 11px;
+      text-decoration: underline;
+      cursor: pointer;
+    }
+    .emergency-link:hover {
+      color: #94a3b8;
+    }
+    .emergency-panel {
+      display: none;
+      margin-top: 12px;
+      padding: 12px;
+      background-color: #111827;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      text-align: left;
+    }
+    .emergency-panel.open {
+      display: block;
+    }
+    .emergency-title {
+      font-size: 12px;
+      font-weight: 700;
+      color: #fca5a5;
+      margin-bottom: 4px;
+    }
+    .emergency-desc {
+      font-size: 11px;
+      color: #94a3b8;
+      line-height: 1.4;
+      margin-bottom: 8px;
+    }
+    .phrase-target {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: #e2e8f0;
+      background: #1e293b;
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+    .emergency-input {
+      width: 100%;
+      padding: 7px 9px;
+      font-size: 12px;
+      color: #f8fafc;
+      background-color: #090d16;
+      border: 1px solid #334155;
+      border-radius: 6px;
+      outline: none;
+      margin-bottom: 8px;
+    }
+    .emergency-input:focus {
+      border-color: #ef4444;
+    }
+    .unlock-btn {
+      width: 100%;
+      padding: 8px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #ffffff;
+      background-color: #dc2626;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .unlock-btn:disabled {
+      background-color: #1e293b;
+      color: #64748b;
+      cursor: not-allowed;
+    }
+  </style>
+</head>
+<body>
+  <div id="statusBadge" class="badge">Unlocked</div>
+  <div id="timerDisplay" class="timer">01:30:00</div>
+  <button id="startBtn" class="primary-btn">Start 90-Min Lock</button>
+
+  <button id="emergencyToggle" class="emergency-link">Emergency Exit</button>
+
+  <div id="emergencyPanel" class="emergency-panel">
+    <div class="emergency-title">Emergency Contest Unlock</div>
+    <div class="emergency-desc">
+      Wait out the cooldown and type <span class="phrase-target">I forfeit this contest</span> to lift all restrictions.
+    </div>
+    <input
+      id="forfeitInput"
+      class="emergency-input"
+      type="text"
+      placeholder="Type exact phrase..."
+      autocomplete="off"
+    />
+    <button id="confirmUnlockBtn" class="unlock-btn" disabled>Wait 15s...</button>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>
