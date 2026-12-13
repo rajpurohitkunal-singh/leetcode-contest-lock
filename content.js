@@ -2,7 +2,9 @@
   if (document.getElementById("lc-contest-lock-overlay")) return;
 
   let contestEndTime = 0;
+  let popupOpenUntil = 0;
   let timerInterval = null;
+  let blurCheckTimeout = null;
   let focusViolations = 0;
   let hasEnteredFullscreenOnce = false;
   let visitedContestLobby = isLobbyPath(window.location.pathname);
@@ -65,6 +67,10 @@
     return contestEndTime > Date.now();
   }
 
+  function isPopupOpen() {
+    return popupOpenUntil > Date.now();
+  }
+
   function isInFullscreen() {
     const elementFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
     const windowFs =
@@ -92,6 +98,16 @@
     return `${h}:${m}:${s}`;
   }
 
+  function isRealWindowBlur() {
+    if (document.hidden) return true;
+    if (isPopupOpen()) return false;
+    // In fullscreen, the browser occupies the entire display Space; clicking Chrome's
+    // own toolbar/extension icon keeps document.hidden === false, whereas Cmd+Tab or
+    // switching Spaces sets document.hidden === true.
+    if (isInFullscreen()) return false;
+    return !document.hasFocus();
+  }
+
   function syncOverlayState(reason) {
     if (isLobbyPath(window.location.pathname)) {
       visitedContestLobby = true;
@@ -109,16 +125,16 @@
 
     timerEl.textContent = formatRemaining(contestEndTime - Date.now());
 
-    const windowHidden = document.hidden || !document.hasFocus();
+    const windowLost = isRealWindowBlur();
     const fsActive = isInFullscreen();
 
-    if (fsActive && !windowHidden) {
+    if (fsActive && !windowLost) {
       hasEnteredFullscreenOnce = true;
       overlay.style.display = "none";
       return;
     }
 
-    if (reason === "blur" || windowHidden) {
+    if (reason === "blur" || windowLost) {
       headingEl.textContent = "Window Focus Lost";
       subtextEl.textContent = "Switching windows or tabs is restricted during a locked contest.";
     } else if (!hasEnteredFullscreenOnce) {
@@ -133,8 +149,7 @@
     overlay.style.display = "flex";
   }
 
-  // Intercept LeetCode's top-left back arrow (whether <a> or <button>) inside a contest page
-  // so it routes via history.back() instead of triggering a full reload that drops fullscreen
+  // Intercept LeetCode's top-left back arrow inside a contest page so it routes via history.back()
   document.addEventListener(
     "click",
     (e) => {
@@ -156,7 +171,6 @@
         } catch (_) {}
       }
 
-      // Catch LeetCode's icon-only "<" back button in the contest header (top-left of main content)
       const rect = clickable.getBoundingClientRect();
       const text = (clickable.textContent || "").trim();
       if (text === "" && rect.top < 160 && rect.left < 360 && rect.width <= 48 && rect.height <= 48) {
@@ -185,13 +199,31 @@
 
   window.addEventListener("blur", () => {
     if (!isLockActive()) return;
-    focusViolations += 1;
-    violationEl.textContent = `Focus breaks recorded: ${focusViolations}`;
-    syncOverlayState("blur");
+    clearTimeout(blurCheckTimeout);
+    blurCheckTimeout = setTimeout(() => {
+      if (!isLockActive() || !isRealWindowBlur()) return;
+      focusViolations += 1;
+      violationEl.textContent = `Focus breaks recorded: ${focusViolations}`;
+      syncOverlayState("blur");
+    }, 200);
   });
 
-  window.addEventListener("focus", () => syncOverlayState("focus"));
-  document.addEventListener("visibilitychange", () => syncOverlayState("visibility"));
+  window.addEventListener("focus", () => {
+    clearTimeout(blurCheckTimeout);
+    syncOverlayState("focus");
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    if (!isLockActive()) return;
+    if (document.hidden) {
+      clearTimeout(blurCheckTimeout);
+      focusViolations += 1;
+      violationEl.textContent = `Focus breaks recorded: ${focusViolations}`;
+      syncOverlayState("blur");
+    } else {
+      syncOverlayState("focus");
+    }
+  });
 
   function applyEndTime(endTime) {
     contestEndTime = endTime || 0;
@@ -213,12 +245,18 @@
     }
   }
 
-  chrome.storage.local.get("contestEndTime", ({ contestEndTime: stored }) => {
-    applyEndTime(stored);
+  chrome.storage.local.get(["contestEndTime", "popupOpenUntil"], (res) => {
+    popupOpenUntil = res.popupOpenUntil || 0;
+    applyEndTime(res.contestEndTime);
   });
 
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area === "local" && changes.contestEndTime) {
+    if (area !== "local") return;
+    if (changes.popupOpenUntil) {
+      popupOpenUntil = changes.popupOpenUntil.newValue || 0;
+      syncOverlayState();
+    }
+    if (changes.contestEndTime) {
       applyEndTime(changes.contestEndTime.newValue);
     }
   });

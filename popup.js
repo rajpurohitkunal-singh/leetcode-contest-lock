@@ -1,3 +1,14 @@
+function markPopupOpen() {
+  chrome.storage.local.set({ popupOpenUntil: Date.now() + 1000 }).catch(() => {});
+}
+
+markPopupOpen();
+const popupHeartbeat = setInterval(markPopupOpen, 300);
+
+window.addEventListener("pagehide", () => {
+  clearInterval(popupHeartbeat);
+  chrome.storage.local.remove("popupOpenUntil").catch(() => {});
+});
 const CONTEST_DURATION_MS = 90 * 60 * 1000; // 90 minutes
 const EMERGENCY_COOLDOWN_MS = 15 * 1000;   // 15-second anti-impulse delay
 const UNLOCK_PHRASE = "I forfeit this contest";
