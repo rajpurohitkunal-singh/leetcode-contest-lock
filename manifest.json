@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "LeetCode Contest Lock",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Locks browser tabs and AI sites during a 90-minute LeetCode contest.",
   "permissions": [
     "storage",
@@ -23,8 +23,13 @@
   },
   "content_scripts": [
     {
+      "matches": ["https://leetcode.com/*"],
+      "js": ["ds-docs.js"],
+      "run_at": "document_idle"
+    },
+    {
       "matches": ["https://leetcode.com/contest/*"],
-      "js": ["ds-docs.js", "content.js"],
+      "js": ["content.js"],
       "run_at": "document_idle"
     }
   ],

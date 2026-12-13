@@ -276,6 +276,19 @@
       .replace(/"/g, "&quot;");
   }
 
+  function isContestRoute() {
+    return window.location.pathname.startsWith("/contest");
+  }
+
+  function getMountRoot() {
+    return (
+      document.fullscreenElement ||
+      document.webkitFullscreenElement ||
+      document.body ||
+      document.documentElement
+    );
+  }
+
   const host = document.createElement("div");
   host.id = "lc-ds-docs-host";
   Object.assign(host.style, {
@@ -284,9 +297,9 @@
     left: "0",
     width: "0",
     height: "0",
-    zIndex: "2147483646"
+    zIndex: "2147483647",
+    display: isContestRoute() ? "block" : "none"
   });
-  document.documentElement.appendChild(host);
 
   const shadow = host.attachShadow({ mode: "open" });
 
@@ -300,6 +313,7 @@
         position: fixed;
         bottom: 24px;
         right: 24px;
+        z-index: 2147483647;
         display: inline-flex;
         align-items: center;
         gap: 8px;
@@ -337,6 +351,7 @@
         position: fixed;
         top: 0;
         right: 0;
+        z-index: 2147483647;
         width: 460px;
         max-width: 92vw;
         height: 100vh;
@@ -557,6 +572,22 @@
 
   let activeLang = "cpp";
 
+  function syncMountAndRoute() {
+    const onContest = isContestRoute();
+    host.style.display = onContest ? "block" : "none";
+
+    if (!onContest) {
+      drawer.classList.remove("open");
+      toggleBtn.classList.remove("hidden");
+      return;
+    }
+
+    const root = getMountRoot();
+    if (root && host.parentElement !== root) {
+      root.appendChild(host);
+    }
+  }
+
   function renderDocs() {
     const query = searchInput.value.trim().toLowerCase();
     const sections = DOCS_DATA[activeLang] || [];
@@ -623,6 +654,8 @@
   }
 
   function toggleDrawer(forceOpen) {
+    if (!isContestRoute()) return;
+    syncMountAndRoute();
     const willOpen = typeof forceOpen === "boolean" ? forceOpen : !drawer.classList.contains("open");
     drawer.classList.toggle("open", willOpen);
     toggleBtn.classList.toggle("hidden", willOpen);
@@ -646,12 +679,19 @@
   searchInput.addEventListener("input", renderDocs);
 
   window.addEventListener("keydown", (e) => {
-    if (e.altKey && e.code === "KeyD") {
+    if (e.altKey && e.code === "KeyD" && isContestRoute()) {
       e.preventDefault();
       toggleDrawer();
     }
   });
 
+  // Keep Syntax Vault visible inside fullscreen Top Layer and across SPA route changes
+  document.addEventListener("fullscreenchange", syncMountAndRoute);
+  document.addEventListener("webkitfullscreenchange", syncMountAndRoute);
+  window.addEventListener("popstate", syncMountAndRoute);
+  setInterval(syncMountAndRoute, 1000);
+
+  syncMountAndRoute();
   renderDocs();
 
   try {
