@@ -1,7 +1,6 @@
 (() => {
   if (document.getElementById("lc-contest-lock-overlay")) return;
 
-  const NAV_GRACE_KEY = "lcContestNavGraceUntil";
   let contestEndTime = 0;
   let timerInterval = null;
   let focusViolations = 0;
@@ -25,15 +24,15 @@
   });
 
   overlay.innerHTML = `
-    <div style="max-width: 440px; background: #0f172a; border: 1px solid #1e293b; border-radius: 16px; padding: 28px 24px; box-shadow: 0 20px 50px rgba(0,0,0,0.7);">
+    <div style="max-width: 460px; background: #0f172a; border: 1px solid #1e293b; border-radius: 16px; padding: 28px 24px; box-shadow: 0 20px 50px rgba(0,0,0,0.7);">
       <div style="display: inline-block; padding: 4px 12px; border-radius: 999px; background: #450a0a; color: #fca5a5; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 12px;">
         Contest Lock Active
       </div>
       <h2 id="lc-lock-heading" style="margin: 0 0 8px; font-size: 20px; font-weight: 700; color: #ffffff;">
-        Fullscreen Required
+        Not in Fullscreen
       </h2>
       <p id="lc-lock-subtext" style="margin: 0 0 18px; font-size: 13px; line-height: 1.5; color: #94a3b8;">
-        Stay focused inside LeetCode Contest. Click below to resume fullscreen mode.
+        You exited fullscreen mode. Click below to re-enter fullscreen (or use browser fullscreen <b>Ctrl+Cmd+F</b> / <b>F11</b> so page reloads stay fullscreen).
       </p>
       <div id="lc-lock-timer" style="font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 32px; font-weight: 700; color: #fb923c; margin-bottom: 18px;">
         01:30:00
@@ -59,23 +58,12 @@
     return contestEndTime > Date.now();
   }
 
+  // True for both Element Fullscreen (requestFullscreen) AND Chrome Window Fullscreen (F11 / Ctrl+Cmd+F)
   function isInFullscreen() {
-    return Boolean(document.fullscreenElement || document.webkitFullscreenElement);
-  }
-
-  function setNavGrace(ms = 4000) {
-    try {
-      sessionStorage.setItem(NAV_GRACE_KEY, String(Date.now() + ms));
-    } catch (_) {}
-  }
-
-  function isInNavGrace() {
-    try {
-      const until = Number(sessionStorage.getItem(NAV_GRACE_KEY) || 0);
-      return Date.now() < until;
-    } catch (_) {
-      return false;
-    }
+    const elementFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+    const windowFs =
+      window.innerHeight >= screen.height - 2 && window.innerWidth >= screen.width - 2;
+    return elementFs || windowFs;
   }
 
   async function requestContestFullscreen() {
@@ -102,7 +90,7 @@
     if (!isLockActive()) {
       overlay.style.display = "none";
       clearInterval(timerInterval);
-      if (isInFullscreen() && document.exitFullscreen) {
+      if ((document.fullscreenElement || document.webkitFullscreenElement) && document.exitFullscreen) {
         document.exitFullscreen().catch(() => {});
       }
       return;
@@ -113,8 +101,7 @@
     const windowHidden = document.hidden || !document.hasFocus();
     const fsActive = isInFullscreen();
 
-    // Hide overlay if in fullscreen OR during a 4-second internal /contest/ navigation transition
-    if ((fsActive && !windowHidden) || (isInNavGrace() && !windowHidden)) {
+    if (fsActive && !windowHidden) {
       overlay.style.display = "none";
       return;
     }
@@ -123,53 +110,13 @@
       headingEl.textContent = "Window Focus Lost";
       subtextEl.textContent = "Switching windows or tabs is restricted during a locked contest.";
     } else {
-      headingEl.textContent = "Contest Fullscreen Paused";
-      subtextEl.textContent = "Click anywhere or press the button below to resume fullscreen.";
+      headingEl.textContent = "Not in Fullscreen";
+      subtextEl.innerHTML =
+        "You exited fullscreen mode. Click below to re-enter fullscreen (tip: use <b>Ctrl+Cmd+F</b> on Mac or <b>F11</b> on Windows so switching contests never exits fullscreen).";
     }
 
     overlay.style.display = "flex";
   }
-
-  // Let LeetCode handle all clicks natively on the 1st click,
-  // mark internal /contest/ navigation for a 4s grace window, and re-enter fullscreen seamlessly
-  document.addEventListener(
-    "click",
-    (e) => {
-      if (!isLockActive()) return;
-
-      const anchor = e.target.closest("a[href]");
-      if (anchor) {
-        try {
-          const targetUrl = new URL(anchor.href, window.location.origin);
-          if (
-            targetUrl.origin === window.location.origin &&
-            targetUrl.pathname.startsWith("/contest")
-          ) {
-            setNavGrace(4000);
-          }
-        } catch (_) {}
-      }
-
-      if (!isInFullscreen()) {
-        requestContestFullscreen().then(() => syncOverlayState());
-      }
-    },
-    true
-  );
-
-  // Also grant grace on browser Back/Forward navigation within /contest/
-  window.addEventListener("popstate", () => {
-    if (isLockActive() && window.location.pathname.startsWith("/contest")) {
-      setNavGrace(4000);
-      syncOverlayState();
-    }
-  });
-
-  window.addEventListener("beforeunload", () => {
-    if (isLockActive()) {
-      setNavGrace(4000);
-    }
-  });
 
   enterFsBtn.addEventListener("click", async () => {
     await requestContestFullscreen();
@@ -181,11 +128,13 @@
     syncOverlayState();
   });
 
+  // React immediately with zero delay on fullscreen exit or window resize
   document.addEventListener("fullscreenchange", () => syncOverlayState("fullscreen"));
   document.addEventListener("webkitfullscreenchange", () => syncOverlayState("fullscreen"));
+  window.addEventListener("resize", () => syncOverlayState("resize"));
 
   window.addEventListener("blur", () => {
-    if (!isLockActive() || isInNavGrace()) return;
+    if (!isLockActive()) return;
     focusViolations += 1;
     violationEl.textContent = `Focus breaks recorded: ${focusViolations}`;
     syncOverlayState("blur");
@@ -207,9 +156,8 @@
           syncOverlayState();
         } else {
           timerEl.textContent = formatRemaining(contestEndTime - Date.now());
-          syncOverlayState();
         }
-      }, 500);
+      }, 250);
     } else {
       syncOverlayState();
     }
