@@ -1,154 +1,208 @@
 (() => {
-  const OVERLAY_ID = "lc-contest-lock-overlay";
+  if (document.getElementById("lc-contest-lock-overlay")) return;
+
+  let contestEndTime = 0;
   let timerInterval = null;
   let focusViolations = 0;
-  let isCurrentlyLocked = false;
 
-  function formatTime(ms) {
-    const totalSeconds = Math.max(0, Math.floor(ms / 1000));
-    const hours = String(Math.floor(totalSeconds / 3600)).padStart(2, "0");
-    const minutes = String(Math.floor((totalSeconds % 3600) / 60)).padStart(2, "0");
-    const seconds = String(totalSeconds % 60).padStart(2, "0");
-    return `${hours}:${minutes}:${seconds}`;
+  // Build fullscreen & focus-loss overlay
+  const overlay = document.createElement("div");
+  overlay.id = "lc-contest-lock-overlay";
+  Object.assign(overlay.style, {
+    position: "fixed",
+    inset: "0",
+    zIndex: "2147483645",
+    backgroundColor: "rgba(9, 13, 22, 0.96)",
+    backdropFilter: "blur(8px)",
+    color: "#f8fafc",
+    display: "none",
+    flexDirection: "column",
+    alignItems: "center",
+    justifyContent: "center",
+    fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+    textAlign: "center",
+    padding: "24px"
+  });
+
+  overlay.innerHTML = `
+    <div style="max-width: 440px; background: #0f172a; border: 1px solid #1e293b; border-radius: 16px; padding: 28px 24px; box-shadow: 0 20px 50px rgba(0,0,0,0.7);">
+      <div style="display: inline-block; padding: 4px 12px; border-radius: 999px; background: #450a0a; color: #fca5a5; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 12px;">
+        Contest Lock Active
+      </div>
+      <h2 id="lc-lock-heading" style="margin: 0 0 8px; font-size: 20px; font-weight: 700; color: #ffffff;">
+        Fullscreen Required
+      </h2>
+      <p id="lc-lock-subtext" style="margin: 0 0 18px; font-size: 13px; line-height: 1.5; color: #94a3b8;">
+        Stay focused inside LeetCode Contest. Click below to resume fullscreen mode.
+      </p>
+      <div id="lc-lock-timer" style="font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 32px; font-weight: 700; color: #fb923c; margin-bottom: 18px;">
+        01:30:00
+      </div>
+      <button id="lc-enter-fs-btn" type="button" style="width: 100%; padding: 12px 18px; background: #ea580c; color: #ffffff; border: none; border-radius: 10px; font-size: 14px; font-weight: 700; cursor: pointer;">
+        Enter Contest Fullscreen
+      </button>
+      <div id="lc-violation-counter" style="margin-top: 14px; font-size: 11px; color: #64748b;">
+        Focus breaks recorded: 0
+      </div>
+    </div>
+  `;
+
+  document.documentElement.appendChild(overlay);
+
+  const headingEl = overlay.querySelector("#lc-lock-heading");
+  const subtextEl = overlay.querySelector("#lc-lock-subtext");
+  const timerEl = overlay.querySelector("#lc-lock-timer");
+  const enterFsBtn = overlay.querySelector("#lc-enter-fs-btn");
+  const violationEl = overlay.querySelector("#lc-violation-counter");
+
+  function isLockActive() {
+    return contestEndTime > Date.now();
   }
 
-  function removeOverlay() {
-    clearInterval(timerInterval);
-    const existing = document.getElementById(OVERLAY_ID);
-    if (existing) existing.remove();
+  function isInFullscreen() {
+    return Boolean(document.fullscreenElement || document.webkitFullscreenElement);
   }
 
-  function showOverlay(endTime, reasonText = "Fullscreen mode is required during an active contest.") {
-    let overlay = document.getElementById(OVERLAY_ID);
+  async function requestContestFullscreen() {
+    if (isInFullscreen()) return;
+    const target = document.documentElement;
+    try {
+      if (target.requestFullscreen) {
+        await target.requestFullscreen();
+      } else if (target.webkitRequestFullscreen) {
+        await target.webkitRequestFullscreen();
+      }
+    } catch (_) {
+      // Browser requires a direct user click gesture if not triggered by click/key
+    }
+  }
 
-    if (!overlay) {
-      overlay = document.createElement("div");
-      overlay.id = OVERLAY_ID;
-      Object.assign(overlay.style, {
-        position: "fixed",
-        inset: "0",
-        zIndex: "2147483647",
-        backgroundColor: "#090d16",
-        color: "#f8fafc",
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        justifyContent: "center",
-        fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
-        textAlign: "center",
-        padding: "24px"
-      });
+  function formatRemaining(ms) {
+    const total = Math.max(0, Math.floor(ms / 1000));
+    const h = String(Math.floor(total / 3600)).padStart(2, "0");
+    const m = String(Math.floor((total % 3600) / 60)).padStart(2, "0");
+    const s = String(total % 60).padStart(2, "0");
+    return `${h}:${m}:${s}`;
+  }
 
-      overlay.innerHTML = `
-        <div style="padding: 6px 14px; border-radius: 999px; background: #450a0a; color: #fca5a5; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 16px;">
-          Contest Lockdown Active
-        </div>
-        <div id="lc-lock-clock" style="font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 48px; font-weight: 700; margin-bottom: 12px;">
-          01:30:00
-        </div>
-        <p id="lc-lock-reason" style="color: #94a3b8; font-size: 16px; max-width: 460px; margin: 0 0 8px;">
-          ${reasonText}
-        </p>
-        <p id="lc-lock-violations" style="color: #f97316; font-size: 14px; font-weight: 600; margin: 0 0 24px;">
-          Focus breaks detected: ${focusViolations}
-        </p>
-        <button id="lc-enter-fullscreen-btn" style="padding: 14px 28px; font-size: 16px; font-weight: 600; color: #ffffff; background: #ea580c; border: none; border-radius: 10px; cursor: pointer;">
-          Enter Contest Fullscreen
-        </button>
-      `;
-
-      document.body.appendChild(overlay);
-
-      document.getElementById("lc-enter-fullscreen-btn").addEventListener("click", async () => {
-        try {
-          await document.documentElement.requestFullscreen();
-          removeOverlay();
-        } catch (err) {
-          console.warn("Fullscreen request blocked:", err);
-        }
-      });
-    } else {
-      document.getElementById("lc-lock-reason").textContent = reasonText;
-      document.getElementById("lc-lock-violations").textContent = `Focus breaks detected: ${focusViolations}`;
+  function syncOverlayState(reason) {
+    if (!isLockActive()) {
+      overlay.style.display = "none";
+      clearInterval(timerInterval);
+      if (isInFullscreen() && document.exitFullscreen) {
+        document.exitFullscreen().catch(() => {});
+      }
+      return;
     }
 
-    clearInterval(timerInterval);
-    const updateClock = () => {
-      const remaining = endTime - Date.now();
-      if (remaining <= 0) {
-        isCurrentlyLocked = false;
-        removeOverlay();
-        if (document.fullscreenElement) {
-          document.exitFullscreen().catch(() => {});
-        }
+    timerEl.textContent = formatRemaining(contestEndTime - Date.now());
+
+    const windowHidden = document.hidden || !document.hasFocus();
+    const fsActive = isInFullscreen();
+
+    if (fsActive && !windowHidden) {
+      overlay.style.display = "none";
+      return;
+    }
+
+    if (reason === "blur" || windowHidden) {
+      headingEl.textContent = "Window Focus Lost";
+      subtextEl.textContent = "Switching windows or tabs is restricted during a locked contest.";
+    } else {
+      headingEl.textContent = "Contest Fullscreen Paused";
+      subtextEl.textContent = "Click anywhere or press the button below to resume fullscreen.";
+    }
+
+    overlay.style.display = "flex";
+  }
+
+  // Smoothly navigate between /contest/ pages (e.g., Weekly <-> Biweekly <-> Lobby)
+  // using SPA history pushState so the browser NEVER drops fullscreen on link clicks
+  document.addEventListener(
+    "click",
+    (e) => {
+      if (!isLockActive()) return;
+
+      // Always keep fullscreen active on any user click inside the contest
+      if (!isInFullscreen()) {
+        requestContestFullscreen();
+      }
+
+      const anchor = e.target.closest("a[href]");
+      if (!anchor) return;
+
+      let targetUrl;
+      try {
+        targetUrl = new URL(anchor.href, window.location.origin);
+      } catch (_) {
         return;
       }
-      const clockEl = document.getElementById("lc-lock-clock");
-      if (clockEl) clockEl.textContent = formatTime(remaining);
-    };
 
-    updateClock();
-    timerInterval = setInterval(updateClock, 250);
-  }
-
-  async function syncLockState() {
-    const { contestEndTime } = await chrome.storage.local.get("contestEndTime");
-
-    if (contestEndTime && contestEndTime > Date.now()) {
-      isCurrentlyLocked = true;
-      if (!document.fullscreenElement) {
-        showOverlay(contestEndTime);
+      // Allow smooth client-side navigation between /contest/* routes without dropping fullscreen
+      if (
+        targetUrl.origin === window.location.origin &&
+        targetUrl.pathname.startsWith("/contest") &&
+        targetUrl.pathname !== window.location.pathname
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        window.history.pushState({}, "", targetUrl.pathname + targetUrl.search + targetUrl.hash);
+        window.dispatchEvent(new PopStateEvent("popstate"));
       }
-    } else {
-      isCurrentlyLocked = false;
-      removeOverlay();
-    }
-  }
+    },
+    true
+  );
 
-  // Detect pressing Esc or exiting fullscreen
-  document.addEventListener("fullscreenchange", async () => {
-    if (!isCurrentlyLocked) return;
-    if (!document.fullscreenElement) {
-      const { contestEndTime } = await chrome.storage.local.get("contestEndTime");
-      if (contestEndTime && contestEndTime > Date.now()) {
-        focusViolations += 1;
-        showOverlay(contestEndTime, "You exited fullscreen. Click below to resume the contest.");
-      }
-    } else {
-      removeOverlay();
-    }
+  enterFsBtn.addEventListener("click", async () => {
+    await requestContestFullscreen();
+    syncOverlayState();
   });
 
-  // Detect switching apps or windows (Cmd+Tab / Alt+Tab)
-  document.addEventListener("visibilitychange", async () => {
-    if (!isCurrentlyLocked || !document.hidden) return;
-    const { contestEndTime } = await chrome.storage.local.get("contestEndTime");
-    if (contestEndTime && contestEndTime > Date.now()) {
-      focusViolations += 1;
-      showOverlay(contestEndTime, "Window focus was lost. Stay inside the contest window.");
-    }
+  overlay.addEventListener("click", async () => {
+    await requestContestFullscreen();
+    syncOverlayState();
   });
+
+  document.addEventListener("fullscreenchange", () => syncOverlayState("fullscreen"));
+  document.addEventListener("webkitfullscreenchange", () => syncOverlayState("fullscreen"));
 
   window.addEventListener("blur", () => {
-    if (!isCurrentlyLocked) return;
-    setTimeout(async () => {
-      if (!document.hasFocus() && document.activeElement?.tagName !== "IFRAME") {
-        const { contestEndTime } = await chrome.storage.local.get("contestEndTime");
-        if (contestEndTime && contestEndTime > Date.now()) {
-          focusViolations += 1;
-          showOverlay(contestEndTime, "Window focus was lost. Stay inside the contest window.");
-        }
-      }
-    }, 200);
+    if (!isLockActive()) return;
+    focusViolations += 1;
+    violationEl.textContent = `Focus breaks recorded: ${focusViolations}`;
+    syncOverlayState("blur");
   });
 
-  // React immediately when you start or finish a contest in the popup
-  chrome.storage.onChanged.addListener((changes, areaName) => {
-    if (areaName === "local" && changes.contestEndTime) {
+  window.addEventListener("focus", () => syncOverlayState("focus"));
+  document.addEventListener("visibilitychange", () => syncOverlayState("visibility"));
+
+  function applyEndTime(endTime) {
+    contestEndTime = endTime || 0;
+    clearInterval(timerInterval);
+
+    if (isLockActive()) {
       focusViolations = 0;
-      syncLockState();
+      violationEl.textContent = "Focus breaks recorded: 0";
+      syncOverlayState();
+      timerInterval = setInterval(() => {
+        if (!isLockActive()) {
+          syncOverlayState();
+        } else {
+          timerEl.textContent = formatRemaining(contestEndTime - Date.now());
+        }
+      }, 500);
+    } else {
+      syncOverlayState();
+    }
+  }
+
+  chrome.storage.local.get("contestEndTime", ({ contestEndTime: stored }) => {
+    applyEndTime(stored);
+  });
+
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === "local" && changes.contestEndTime) {
+      applyEndTime(changes.contestEndTime.newValue);
     }
   });
-
-  syncLockState();
 })();
